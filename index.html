@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zubi 2048 - Ultimate Library</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background: #faf8ef; font-family: 'Helvetica Neue', Arial, sans-serif;
+            overflow: hidden; touch-action: none; display: flex; flex-direction: column;
+        }
+        #header {
+            padding: 10px; display: flex; justify-content: space-between; align-items: center;
+            background: #bbada0; color: white;
+        }
+        .mode-toggle { display: flex; gap: 5px; background: #9e8e7e; padding: 5px; border-radius: 5px; }
+        .mode-btn { background: none; border: none; color: #eee; padding: 5px; cursor: pointer; font-size: 10px; font-weight: bold; }
+        .mode-btn.active { background: #eee; color: #776e65; border-radius: 3px; }
+        
+        #game-container { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; }
+        canvas { background: #bbada0; border-radius: 6px; }
+
+        /* Library Overlay */
+        #library-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(250, 248, 239, 0.98); display: none; flex-direction: column;
+            z-index: 100; overflow-y: auto; padding: 20px; box-sizing: border-box;
+        }
+        .library-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .library-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px; border-bottom: 1px solid #bbada0; gap: 10px;
+        }
+        .lib-num { font-weight: bold; color: #776e65; width: 40px; }
+        .lib-word { flex: 1; color: #8f7a66; font-style: italic; }
+        
+        .controls { padding: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: #faf8ef; border-top: 2px solid #bbada0; }
+        .btn { background: #8f7a66; color: #f9f6f2; border: none; padding: 12px 0; font-weight: bold; cursor: pointer; font-size: 10px; text-transform: uppercase; border-radius: 3px; }
+        
+        #custom-prompt {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: #f2b179; color: white; padding: 15px; border-radius: 8px;
+            display: none; flex-direction: column; align-items: center; gap: 10px; z-index: 20;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        .add-btn { background: #fff; color: #f2b179; border: none; padding: 8px 15px; font-weight: bold; border-radius: 4px; cursor: pointer; }
+        .lib-action-btn { border: none; padding: 6px 10px; border-radius: 3px; font-size: 10px; font-weight: bold; color: white; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <div style="font-weight: bold;">ZUBI 2048</div>
+        <button class="btn" style="padding: 5px 10px; background: #9e8e7e;" onclick="toggleLibrary()">📚 LIBRARY</button>
+        <div class="mode-toggle">
+            <button id="mode-std" class="mode-btn active" onclick="setGameMode('standard')">STD</button>
+            <button id="mode-zubi" class="mode-btn" onclick="setGameMode('zubicodes')">ZUBI</button>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="library-overlay">
+            <div class="library-header">
+                <h2 style="color: #776e65; margin: 0;">ZUBI CODES</h2>
+                <button class="lib-action-btn" style="background: #7db146;" onclick="addNewCodeManual()">+ ADD NEW</button>
+            </div>
+            <div id="library-list"></div>
+            <button class="btn" style="margin-top: 20px; background: #776e65;" onclick="toggleLibrary()">CLOSE</button>
+        </div>
+
+        <div id="custom-prompt">
+            <span id="prompt-text">Add Zubi code for 11?</span>
+            <button class="add-btn" id="add-btn-action">ADD CODE</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn" onclick="setTool('swap')">🔄 SWAP</button>
+        <button class="btn" onclick="setTool('hammer')">🔨 HAMMER</button>
+        <button class="btn" onclick="setTool('double')">✖️ DOUBLE</button>
+        <button class="btn" style="grid-column: span 3; background: #f65e3b;" onclick="reset()">NEW GAME</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const promptDiv = document.getElementById('custom-prompt');
+        const promptText = document.getElementById('prompt-text');
+        const libraryOverlay = document.getElementById('library-overlay');
+        const libraryList = document.getElementById('library-list');
+        
+        let grid = [];
+        let gameMode = 'standard';
+        let currentTool = null;
+        const GRID_SIZE = 4;
+        let tileSize;
+
+        // Base Library + User Context
+        let zubiLibrary = {
+            1: "How", 2: "Zubi", 3: "Baby", 4: "Whatley", 5: "Are", 6: "You", 7: "Hello", 
+            8: "What", 9: "Is", 10: "Goodbye", 20: "Daylist", 25: "Sorry", 30: "Maths", 40: "Stop", 100: "Love", 1000: "I"
+        };
+        const originalKeys = Object.keys(zubiLibrary).map(Number);
+
+        const stdColors = {
+            0: "#cdc1b4", 2: "#eee4da", 4: "#ede0c8", 8: "#f2b179", 16: "#f59563",
+            32: "#f67c5f", 64: "#f65e3b", 128: "#edcf72", 256: "#edcc61", 512: "#edc850"
+        };
+
+        function init() {
+            const size = Math.min(window.innerWidth * 0.9, 400);
+            canvas.width = size; canvas.height = size;
+            tileSize = size / GRID_SIZE;
+            reset();
+        }
+
+        function toggleLibrary() {
+            const isVisible = libraryOverlay.style.display === "flex";
+            libraryOverlay.style.display = isVisible ? "none" : "flex";
+            if (!isVisible) renderLibrary();
+        }
+
+        function renderLibrary() {
+            libraryList.innerHTML = "";
+            Object.keys(zubiLibrary).sort((a,b) => a-b).forEach(num => {
+                const item = document.createElement('div');
+                item.className = 'library-item';
+                const isOriginal = originalKeys.includes(Number(num));
+                
+                item.innerHTML = `
+                    <span class="lib-num">${num}</span>
+                    <span class="lib-word">${zubiLibrary[num]}</span>
+                    <div>
+                        <button class="lib-action-btn" style="background: #8f7a66;" onclick="editCode(${num})">EDIT</button>
+                        ${!isOriginal ? `<button class="lib-action-btn" style="background: #f65e3b;" onclick="deleteCode(${num})">DEL</button>` : ''}
+                    </div>
+                `;
+                libraryList.appendChild(item);
+            });
+        }
+
+        function addNewCodeManual() {
+            const num = prompt("Enter the Number:");
+            if (!num || isNaN(num)) return;
+            const word = prompt("Enter the Zubi Code word:");
+            if (word) {
+                zubiLibrary[num] = word;
+                renderLibrary();
+                draw();
+            }
+        }
+
+        function editCode(num) {
+            const newWord = prompt(`Rename code for ${num}:`, zubiLibrary[num]);
+            if (newWord) {
+                zubiLibrary[num] = newWord;
+                renderLibrary();
+                draw();
+            }
+        }
+
+        function deleteCode(num) {
+            if(confirm(`Delete code for ${num}?`)) {
+                delete zubiLibrary[num];
+                renderLibrary();
+                draw();
+            }
+        }
+
+        function setGameMode(mode) {
+            gameMode = mode;
+            document.getElementById('mode-std').classList.toggle('active', mode === 'standard');
+            document.getElementById('mode-zubi').classList.toggle('active', mode === 'zubicodes');
+            reset();
+        }
+
+        function reset() {
+            grid = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(0));
+            addTile(); addTile();
+            promptDiv.style.display = "none";
+            draw();
+        }
+
+        function addTile() {
+            let empty = [];
+            for(let r=0; r<GRID_SIZE; r++)
+                for(let c=0; c<GRID_SIZE; c++) if(grid[r][c] === 0) empty.push({r, c});
+            if(empty.length > 0) {
+                let spot = empty[Math.floor(Math.random() * empty.length)];
+                grid[spot.r][spot.c] = gameMode === 'standard' ? 2 : 1;
+            }
+        }
+
+        function checkMissingCode(val) {
+            if (gameMode === 'zubicodes' && val > 0 && !zubiLibrary[val]) {
+                promptText.innerText = `Add a Zubi code for ${val}?`;
+                promptDiv.style.display = "flex";
+                document.getElementById('add-btn-action').onclick = () => {
+                    const newWord = prompt("What does " + val + " mean?");
+                    if (newWord) {
+                        zubiLibrary[val] = newWord;
+                        promptDiv.style.display = "none";
+                        draw();
+                    }
+                };
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for(let r=0; r<GRID_SIZE; r++) {
+                for(let c=0; c<GRID_SIZE; c++) {
+                    let val = grid[r][c];
+                    ctx.fillStyle = stdColors[val] || (val > 0 ? "#3c3a32" : stdColors[0]);
+                    ctx.beginPath();
+                    ctx.roundRect(c * tileSize + 5, r * tileSize + 5, tileSize - 10, tileSize - 10, 5);
+                    ctx.fill();
+
+                    if(val !== 0) {
+                        ctx.fillStyle = val <= 4 ? "#776e65" : "#f9f6f2";
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        let display = gameMode === 'standard' ? val : (zubiLibrary[val] || val);
+                        ctx.font = `bold ${display.toString().length > 6 ? tileSize/6 : tileSize/4}px sans-serif`;
+                        ctx.fillText(display, c * tileSize + tileSize/2, r * tileSize + tileSize/2);
+                    }
+                }
+            }
+        }
+
+        function move(dir) {
+            let oldGrid = JSON.stringify(grid);
+            for(let i=0; i<GRID_SIZE; i++) {
+                let line = [];
+                if(dir==='up'||dir==='down'){
+                    for(let r=0; r<GRID_SIZE; r++) line.push(grid[r][i]);
+                    if(dir==='down') line.reverse();
+                    line = slide(line);
+                    if(dir==='down') line.reverse();
+                    for(let r=0; r<GRID_SIZE; r++) grid[r][i] = line[r];
+                } else {
+                    for(let c=0; c<GRID_SIZE; c++) line.push(grid[i][c]);
+                    if(dir==='right') line.reverse();
+                    line = slide(line);
+                    if(dir==='right') line.reverse();
+                    for(let c=0; c<GRID_SIZE; c++) grid[i][c] = line[c];
+                }
+            }
+            if(oldGrid !== JSON.stringify(grid)) { addTile(); draw(); }
+        }
+
+        function slide(line) {
+            let arr = line.filter(v => v !== 0);
+            for(let i=0; i < arr.length - 1; i++) {
+                if(arr[i] === arr[i+1]) {
+                    let newVal = gameMode === 'standard' ? arr[i]*2 : arr[i]+1;
+                    arr[i] = newVal;
+                    arr.splice(i+1, 1);
+                    checkMissingCode(newVal);
+                }
+            }
+            while(arr.length < GRID_SIZE) arr.push(0);
+            return arr;
+        }
+
+        function setTool(tool) { currentTool = tool; alert("Tap a block to " + tool.toUpperCase()); }
+
+        canvas.onclick = (e) => {
+            if(!currentTool) return;
+            const rect = canvas.getBoundingClientRect();
+            const r = Math.floor((e.clientY - rect.top) / tileSize);
+            const c = Math.floor((e.clientX - rect.left) / tileSize);
+            if(currentTool === 'hammer') grid[r][c] = 0;
+            if(currentTool === 'double') grid[r][c] *= 2;
+            currentTool = null; draw();
+        };
+
+        let tx, ty;
+        canvas.ontouchstart = e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; };
+        canvas.ontouchend = e => {
+            let dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+            if(Math.abs(dx) > Math.abs(dy)) { if(Math.abs(dx)>30) move(dx>0?'right':'left'); }
+            else { if(Math.abs(dy)>30) move(dy>0?'down':'up'); }
+        };
+
+        window.onload = init;
+    </script>
+</body>
+</html>
